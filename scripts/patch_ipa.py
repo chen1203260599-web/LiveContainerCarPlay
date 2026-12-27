@@ -48,12 +48,14 @@ def main():
     manifest['UIApplicationSupportsMultipleScenes'] = True
     configs = manifest.get('UISceneConfigurations') or {}
     configs['CPTemplateApplicationSceneSessionRoleApplication'] = [{
+        'UISceneClassName': 'CPTemplateApplicationScene',
         'UISceneConfigurationName': 'CarPlay',
         'UISceneDelegateClassName': 'LCCarPlaySceneDelegate',
     }]
     manifest['UISceneConfigurations'] = configs
     info['UIApplicationSceneManifest'] = manifest
     info['LSApplicationCategoryType'] = 'public.app-category.navigation'
+    info['CFBundleVersion'] = '3801'
     with open(info_path, 'wb') as f:
         plistlib.dump(info, f, sort_keys=False)
     print('patched Info.plist:', manifest)
