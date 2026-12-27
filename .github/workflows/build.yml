@@ -1,0 +1,58 @@
+name: Build LiveContainer CarPlay IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build CarPlay dylib
+        run: |
+          xcrun --sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -dynamiclib -fobjc-arc \
+            -framework Foundation -framework UIKit -framework CarPlay \
+            -install_name @executable_path/Frameworks/LCCarPlay.dylib \
+            -o LCCarPlay.dylib Sources/LCCarPlay.m
+          file LCCarPlay.dylib
+
+      - name: Install tools
+        run: |
+          python3 -m pip install --user lief
+          brew install ldid
+
+      - name: Patch IPA
+        run: python3 scripts/patch_ipa.py
+
+      - name: Sign with ldid
+        run: |
+          APP="Payload/LiveContainer.app"
+          cd /tmp/lc_carplay_build
+          ldid -S "$GITHUB_WORKSPACE/entitlements.plist" "$APP/LiveContainer"
+          ldid -S "$APP/Frameworks/LCCarPlay.dylib"
+          echo "=== Main binary entitlements ==="
+          ldid -e "$APP/LiveContainer" | head -40
+          echo "=== Dylib load commands ==="
+          otool -L "$APP/LiveContainer"
+          echo "=== CarPlay scene plist ==="
+          plutil -p "$APP/Info.plist" | grep -A12 -i 'WindowScene\|CPTemplate\|LSApplicationCategory' || true
+
+      - name: Repack signed IPA
+        run: |
+          cd /tmp/lc_carplay_build
+          rm -f "$GITHUB_WORKSPACE/LiveContainer_CarPlay.ipa"
+          zip -qr "$GITHUB_WORKSPACE/LiveContainer_CarPlay.ipa" Payload -x "._*" -x ".DS_Store" -x "__MACOSX"
+          cd "$GITHUB_WORKSPACE"
+          shasum -a 256 LiveContainer_CarPlay.ipa | tee LiveContainer_CarPlay.sha256
+          ls -lh LiveContainer_CarPlay.ipa
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveContainer_CarPlay
+          path: |
+            LiveContainer_CarPlay.ipa
+            LiveContainer_CarPlay.sha256
