@@ -22,7 +22,9 @@ jobs:
       - name: Install tools
         run: |
           python3 -m pip install --user --break-system-packages lief
-          brew install ldid
+          curl -L -o /usr/local/bin/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_macosx_x86_64
+          chmod +x /usr/local/bin/ldid
+          ldid 2>&1 | head -2 || true
 
       - name: Patch IPA
         run: python3 scripts/patch_ipa.py
