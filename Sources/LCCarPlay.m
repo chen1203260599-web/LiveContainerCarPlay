@@ -53,7 +53,7 @@ static NSString * const kLCCarPlaySceneRole = @"CPTemplateApplicationSceneSessio
     });
 }
 
-- (UISceneConfiguration *)lc_carplay_configurationForConnectingSceneSession:(UISceneSession *)session options:(UIScene.ConnectionOptions *)options {
+- (UISceneConfiguration *)lc_carplay_configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     NSString *role = session.role ?: @"";
     if ([role isEqualToString:kLCCarPlaySceneRole] || [role containsString:@"CPTemplateApplicationSceneSessionRoleApplication"]) {
         UISceneConfiguration *config = [UISceneConfiguration configurationWithName:@"CarPlay" sessionRole:session.role];
@@ -156,22 +156,11 @@ static NSString * const kLCCarPlaySceneRole = @"CPTemplateApplicationSceneSessio
 
     CPListSection *section = [[CPListSection alloc] initWithItems:@[openItem, refreshItem] header:@"CarPlay 控制" sectionIndexTitle:nil];
     CPListTemplate *listTemplate = [[CPListTemplate alloc] initWithTitle:@"LiveContainer" sections:@[section]];
-    listTemplate.delegate = self;
     [self.interfaceController pushTemplate:listTemplate animated:YES completion:^(BOOL finished, NSError * _Nullable error) {
         if (error) {
             NSLog(@"[LCCarPlay] pushTemplate error: %@", error);
         }
     }];
-}
-
-#pragma mark - CPMapTemplateDelegate (optional callbacks, kept for logging)
-
-- (void)mapTemplate:(CPMapTemplate *)mapTemplate startedTrip:(CPTrip *)trip usingRouteChoice:(CPRouteChoice *)routeChoice {
-    NSLog(@"[LCCarPlay] map startedTrip");
-}
-
-- (void)mapTemplate:(CPMapTemplate *)mapTemplate didEndNavigationWithReason:(CPNavigationEndReason)reason {
-    NSLog(@"[LCCarPlay] navigation ended reason=%ld", (long)reason);
 }
 
 @end
