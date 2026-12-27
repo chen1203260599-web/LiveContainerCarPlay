@@ -21,7 +21,7 @@ jobs:
 
       - name: Install tools
         run: |
-          python3 -m pip install --user lief
+          python3 -m pip install --user --break-system-packages lief
           brew install ldid
 
       - name: Patch IPA
