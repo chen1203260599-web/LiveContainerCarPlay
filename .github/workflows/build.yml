@@ -33,7 +33,7 @@ jobs:
         run: |
           APP="Payload/LiveContainer.app"
           cd /tmp/lc_carplay_build
-          ldid -S "$GITHUB_WORKSPACE/entitlements.plist" "$APP/LiveContainer"
+          ldid -S"$GITHUB_WORKSPACE/entitlements.plist" "$APP/LiveContainer"
           ldid -S "$APP/Frameworks/LCCarPlay.dylib"
           echo "=== Main binary entitlements ==="
           ldid -e "$APP/LiveContainer" | head -40
