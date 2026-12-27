@@ -11,46 +11,51 @@ static NSString * const kLCCarPlaySceneRole = @"CPTemplateApplicationSceneSessio
 @interface LCCarPlayAppDelegateHook : NSObject
 @end
 
+static BOOL gLCSwizzled = NO;
+
+static void LCTryInstallCarPlaySwizzle(void) {
+    if (gLCSwizzled) return;
+    Class cls = NSClassFromString(@"AppDelegate");
+    SEL probe = NSSelectorFromString(@"application:configurationForConnectingSceneSession:options:");
+    if (!cls || !class_getInstanceMethod(cls, probe)) {
+        int count = objc_getClassList(NULL, 0);
+        if (count > 0) {
+            Class *classes = (Class *)malloc(sizeof(Class) * count);
+            objc_getClassList(classes, count);
+            for (int i = 0; i < count; i++) {
+                const char *name = class_getName(classes[i]);
+                if (name && strstr(name, "AppDelegate") && class_getInstanceMethod(classes[i], probe)) {
+                    cls = classes[i];
+                    break;
+                }
+            }
+            free(classes);
+        }
+    }
+    if (!cls || !class_getInstanceMethod(cls, probe)) {
+        NSLog(@"[LCCarPlay] AppDelegate scene configuration selector not ready yet");
+        return;
+    }
+    SEL swizSel = @selector(lc_carplay_configurationForConnectingSceneSession:options:);
+    Method origMethod = class_getInstanceMethod(cls, probe);
+    Method swizMethod = class_getInstanceMethod([LCCarPlayAppDelegateHook class], swizSel);
+    if (!origMethod || !swizMethod) return;
+    class_addMethod(cls, swizSel, method_getImplementation(swizMethod), method_getTypeEncoding(swizMethod));
+    Method addedMethod = class_getInstanceMethod(cls, swizSel);
+    method_exchangeImplementations(origMethod, addedMethod);
+    gLCSwizzled = YES;
+    NSLog(@"[LCCarPlay] swizzled %@ scene configuration", cls);
+}
+
 @implementation LCCarPlayAppDelegateHook
 
 + (void)load {
-    static dispatch_once_t onceToken;
-    dispatch_once(&onceToken, ^{
-        Class cls = NSClassFromString(@"AppDelegate");
-        if (!cls) {
-            // fallback: scan loaded classes for an AppDelegate-like class implementing the scene config selector
-            int count = objc_getClassList(NULL, 0);
-            if (count > 0) {
-                Class *classes = (Class *)malloc(sizeof(Class) * count);
-                objc_getClassList(classes, count);
-                SEL probe = NSSelectorFromString(@"application:configurationForConnectingSceneSession:options:");
-                for (int i = 0; i < count; i++) {
-                    const char *name = class_getName(classes[i]);
-                    if (name && strstr(name, "AppDelegate") && class_getInstanceMethod(classes[i], probe)) {
-                        cls = classes[i];
-                        break;
-                    }
-                }
-                free(classes);
-            }
-        }
-        if (!cls) {
-            NSLog(@"[LCCarPlay] AppDelegate not found; CarPlay scene will rely on Info.plist configuration");
-            return;
-        }
-        SEL origSel = NSSelectorFromString(@"application:configurationForConnectingSceneSession:options:");
-        SEL swizSel = @selector(lc_carplay_configurationForConnectingSceneSession:options:);
-        Method origMethod = class_getInstanceMethod(cls, origSel);
-        Method swizMethod = class_getInstanceMethod(self, swizSel);
-        if (!origMethod || !swizMethod) {
-            NSLog(@"[LCCarPlay] scene configuration selector not found");
-            return;
-        }
-        class_addMethod(cls, swizSel, method_getImplementation(swizMethod), method_getTypeEncoding(swizMethod));
-        Method addedMethod = class_getInstanceMethod(cls, swizSel);
-        method_exchangeImplementations(origMethod, addedMethod);
-        NSLog(@"[LCCarPlay] swizzled %@ scene configuration", cls);
-    });
+    LCTryInstallCarPlaySwizzle();
+    if (!gLCSwizzled) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            LCTryInstallCarPlaySwizzle();
+        });
+    }
 }
 
 - (UISceneConfiguration *)lc_carplay_configurationForConnectingSceneSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
