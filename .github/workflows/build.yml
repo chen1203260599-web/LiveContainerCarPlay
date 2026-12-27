@@ -26,30 +26,39 @@ jobs:
           chmod +x /usr/local/bin/ldid
           ldid 2>&1 | head -2 || true
 
-      - name: Patch IPA
-        run: python3 scripts/patch_ipa.py
-
-      - name: Sign with ldid
+      - name: Build maps variant
         run: |
-          APP="Payload/LiveContainer.app"
-          cd /tmp/lc_carplay_build
-          ldid -S"$GITHUB_WORKSPACE/entitlements.plist" "$APP/LiveContainer"
-          ldid -S "$APP/Frameworks/LCCarPlay.dylib"
-          echo "=== Main binary entitlements ==="
-          ldid -e "$APP/LiveContainer" | head -40
-          echo "=== Dylib load commands ==="
-          otool -L "$APP/LiveContainer"
-          echo "=== CarPlay scene plist ==="
-          plutil -p "$APP/Info.plist" | grep -A12 -i 'WindowScene\|CPTemplate\|LSApplicationCategory' || true
-
-      - name: Repack signed IPA
-        run: |
-          cd /tmp/lc_carplay_build
+          set -e
+          WORK=/tmp/lc_carplay_maps
+          python3 scripts/patch_ipa.py --mode maps --work "$WORK" --out "$GITHUB_WORKSPACE/LiveContainer_CarPlay.ipa"
+          cd "$WORK"
+          ldid -S"$GITHUB_WORKSPACE/entitlements.plist" "Payload/LiveContainer.app/LiveContainer"
+          ldid -S "Payload/LiveContainer.app/Frameworks/LCCarPlay.dylib"
+          echo "=== maps entitlements ==="
+          ldid -e "Payload/LiveContainer.app/LiveContainer" | grep -E 'carplay|application-identifier|LCCarPlay' || true
+          otool -L "Payload/LiveContainer.app/LiveContainer" | grep LCCarPlay || true
           rm -f "$GITHUB_WORKSPACE/LiveContainer_CarPlay.ipa"
           zip -qr "$GITHUB_WORKSPACE/LiveContainer_CarPlay.ipa" Payload -x "._*" -x ".DS_Store" -x "__MACOSX"
+
+      - name: Build audio variant
+        run: |
+          set -e
+          WORK=/tmp/lc_carplay_audio
+          python3 scripts/patch_ipa.py --mode audio --work "$WORK" --out "$GITHUB_WORKSPACE/LiveContainer_CarPlay_Audio.ipa"
+          cd "$WORK"
+          ldid -S"$GITHUB_WORKSPACE/entitlements-audio.plist" "Payload/LiveContainer.app/LiveContainer"
+          ldid -S "Payload/LiveContainer.app/Frameworks/LCCarPlay.dylib"
+          echo "=== audio entitlements ==="
+          ldid -e "Payload/LiveContainer.app/LiveContainer" | grep -E 'carplay|application-identifier|LCCarPlay' || true
+          otool -L "Payload/LiveContainer.app/LiveContainer" | grep LCCarPlay || true
+          rm -f "$GITHUB_WORKSPACE/LiveContainer_CarPlay_Audio.ipa"
+          zip -qr "$GITHUB_WORKSPACE/LiveContainer_CarPlay_Audio.ipa" Payload -x "._*" -x ".DS_Store" -x "__MACOSX"
+
+      - name: Checksums
+        run: |
           cd "$GITHUB_WORKSPACE"
-          shasum -a 256 LiveContainer_CarPlay.ipa | tee LiveContainer_CarPlay.sha256
-          ls -lh LiveContainer_CarPlay.ipa
+          shasum -a 256 LiveContainer_CarPlay.ipa LiveContainer_CarPlay_Audio.ipa | tee LiveContainer_CarPlay.sha256
+          ls -lh LiveContainer_CarPlay*.ipa
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -57,4 +66,5 @@ jobs:
           name: LiveContainer_CarPlay
           path: |
             LiveContainer_CarPlay.ipa
+            LiveContainer_CarPlay_Audio.ipa
             LiveContainer_CarPlay.sha256

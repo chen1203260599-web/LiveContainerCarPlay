@@ -108,8 +108,43 @@ static void LCTryInstallCarPlaySwizzle(void) {
     });
 }
 
+- (BOOL)isAudioMode {
+    NSString *mode = [[NSBundle mainBundle] objectForInfoDictionaryKey:@"LCCarPlayMode"];
+    return [mode isEqualToString:@"audio"];
+}
+
+- (CPListTemplate *)makeAppListTemplate {
+    __weak typeof(self) weakSelf = self;
+
+    CPListItem *openItem = [[CPListItem alloc] initWithText:@"打开 LiveContainer" detailText:@"切回手机端 LiveContainer" image:[UIImage systemImageNamed:@"square.grid.2x2.fill"]];
+    openItem.handler = ^(id<CPSelectableListItem> item, dispatch_block_t completionBlock) {
+        [weakSelf openURLString:@"livecontainer://"];
+        if (completionBlock) completionBlock();
+    };
+
+    CPListItem *refreshItem = [[CPListItem alloc] initWithText:@"刷新 CarPlay 页面" detailText:@"重新载入模板" image:[UIImage systemImageNamed:@"arrow.clockwise"]];
+    refreshItem.handler = ^(id<CPSelectableListItem> item, dispatch_block_t completionBlock) {
+        if (completionBlock) completionBlock();
+        [weakSelf installRootTemplate];
+    };
+
+    CPListSection *section = [[CPListSection alloc] initWithItems:@[openItem, refreshItem] header:@"CarPlay 控制" sectionIndexTitle:nil];
+    return [[CPListTemplate alloc] initWithTitle:@"LiveContainer" sections:@[section]];
+}
+
 - (void)installRootTemplate {
     if (!self.interfaceController) return;
+
+    if ([self isAudioMode]) {
+        [self.interfaceController setRootTemplate:[self makeAppListTemplate] animated:YES completion:^(BOOL finished, NSError * _Nullable error) {
+            if (error) {
+                NSLog(@"[LCCarPlay] audio setRootTemplate error: %@", error);
+            } else {
+                NSLog(@"[LCCarPlay] audio root list template installed");
+            }
+        }];
+        return;
+    }
 
     CPMapTemplate *mapTemplate = [[CPMapTemplate alloc] init];
     mapTemplate.mapDelegate = self;
@@ -145,27 +180,16 @@ static void LCTryInstallCarPlaySwizzle(void) {
 
 - (void)showAppList {
     if (!self.interfaceController) return;
-    __weak typeof(self) weakSelf = self;
-
-    CPListItem *openItem = [[CPListItem alloc] initWithText:@"打开 LiveContainer" detailText:@"切回手机端 LiveContainer" image:[UIImage systemImageNamed:@"square.grid.2x2.fill"]];
-    openItem.handler = ^(id<CPSelectableListItem> item, dispatch_block_t completionBlock) {
-        [weakSelf openURLString:@"livecontainer://"];
-        if (completionBlock) completionBlock();
-    };
-
-    CPListItem *refreshItem = [[CPListItem alloc] initWithText:@"刷新 CarPlay 页面" detailText:@"重新载入模板" image:[UIImage systemImageNamed:@"arrow.clockwise"]];
-    refreshItem.handler = ^(id<CPSelectableListItem> item, dispatch_block_t completionBlock) {
-        if (completionBlock) completionBlock();
-        [weakSelf installRootTemplate];
-    };
-
-    CPListSection *section = [[CPListSection alloc] initWithItems:@[openItem, refreshItem] header:@"CarPlay 控制" sectionIndexTitle:nil];
-    CPListTemplate *listTemplate = [[CPListTemplate alloc] initWithTitle:@"LiveContainer" sections:@[section]];
-    [self.interfaceController pushTemplate:listTemplate animated:YES completion:^(BOOL finished, NSError * _Nullable error) {
-        if (error) {
-            NSLog(@"[LCCarPlay] pushTemplate error: %@", error);
-        }
-    }];
+    CPListTemplate *listTemplate = [self makeAppListTemplate];
+    if ([self isAudioMode]) {
+        [self.interfaceController setRootTemplate:listTemplate animated:YES completion:^(BOOL finished, NSError * _Nullable error) {
+            if (error) NSLog(@"[LCCarPlay] audio showAppList error: %@", error);
+        }];
+    } else {
+        [self.interfaceController pushTemplate:listTemplate animated:YES completion:^(BOOL finished, NSError * _Nullable error) {
+            if (error) NSLog(@"[LCCarPlay] pushTemplate error: %@", error);
+        }];
+    }
 }
 
 @end
